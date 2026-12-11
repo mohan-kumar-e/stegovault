@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>StegoVault · Encrypted steganography</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+<script src="{{ url_for('static', filename='theme.js') }}"></script>
+</head>
+<body>
+<div class="bg" aria-hidden="true"><span class="blob a"></span><span class="blob b"></span><span class="blob c"></span></div>
+
+<div class="shell">
+  <header class="nav glass">
+    <a class="brand" href="/">
+      <span class="logo">SV</span>
+      <span><div class="brand-name">StegoVault</div><div class="brand-sub">Encrypted steganography</div></span>
+    </a>
+    <nav class="tabs" aria-label="Sections">
+      {% for t, label in [('hide','Hide'),('reveal','Reveal'),('analyze','Steganalysis'),('about','How it works')] %}
+        <a href="/?tab={{ t }}" class="tab {{ 'on' if tab == t }}">{{ label }}</a>
+      {% endfor %}
+    </nav>
+    <div class="nav-right">
+      <span class="status"><span class="dot"></span><span class="txt">Local only</span></span>
+      <button class="btn icon-btn" type="button" data-theme-toggle aria-label="Toggle light or dark theme">
+        <svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+        <svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+      </button>
+    </div>
+  </header>
+
+  {% set heads = {
+    'hide':    ('Hide', 'Hide a secret inside an ordinary file', 'Your message or file is encrypted with AES-256-GCM, then scattered across the image, audio or video with ±1 LSB matching, so the result looks and measures like the original.'),
+    'reveal':  ('Reveal', 'Recover what was hidden', 'Upload a StegoVault file and enter the password. A wrong password or a tampered file is rejected by the GCM authentication tag.'),
+    'analyze': ('Steganalysis', 'Check whether an image is hiding data', 'Runs the chi-square attack, RS analysis and Sample Pair Analysis: the same tests used to catch classic LSB tools.'),
+    'about':   ('How it works', 'From a basic LSB script to StegoVault', 'What changed from the original version of this project, and where the limits are.')
+  } %}
+  {% set h = heads.get(tab, heads['hide']) %}
+  <section class="hero">
+    <div>
+      <div class="eyebrow">{{ h[0] }}</div>
+      <h1>{{ h[1] }}</h1>
+      <p class="lede">{{ h[2] }}</p>
+    </div>
+    <div class="hero-meta">
+      <span>Cipher <b>AES-256-GCM</b></span>
+      <span>KDF <b>scrypt</b></span>
+      <span>Embedding <b>±1 LSB matching</b></span>
+    </div>
+  </section>
+
+  <main class="stack">
+  {% if error %}<div class="banner err"><b>Something went wrong.</b> {{ error }}</div>{% endif %}
+
+  {% if tab == 'hide' %}
+    <section class="grid-2">
+      <form class="glass panel" method="post" action="/hide" enctype="multipart/form-data">
+        <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+        <div class="panel-head"><h2>New hidden file</h2><span class="meta">Nothing is stored</span></div>
+
+        <h4>Cover file</h4>
+        <label class="drop">
+          <input type="file" name="cover" accept=".png,.bmp,.tif,.tiff,.jpg,.jpeg,.webp,.gif,.wav,.mp4,.avi,.mkv,.mov" required>
+          <b>Choose or drop a cover file</b>
+          <span>Image (saved as PNG), WAV audio, or video (saved as lossless .mkv)</span>
+          <span class="fname"></span>
+        </label>
+
+        <h4 style="margin-top:18px">Secret</h4>
+        <textarea name="message" rows="5" placeholder="Type a secret message"></textarea>
+        <div class="divider">or hide a whole file</div>
+        <label class="drop">
+          <input type="file" name="secret_file">
+          <b>Choose a file to hide</b>
+          <span class="fname"></span>
+        </label>
+
+        <h4 style="margin-top:18px">Password</h4>
+        <div class="row2">
+          <input type="password" name="password" placeholder="Password (min 8)" minlength="8" required autocomplete="new-password">
+          <input type="password" name="password2" placeholder="Repeat password" required autocomplete="new-password">
+        </div>
+        <button class="btn primary block" style="margin-top:16px">Encrypt and hide</button>
+      </form>
+
+      <div class="glass panel">
+        {% if result %}
+          <div class="panel-head"><h2>Hidden successfully</h2><span class="badge hi">Ready</span></div>
+          <a class="btn primary block" href="/download/{{ token }}">Download {{ filename }}</a>
+          {% if result.warning %}<div class="banner" style="margin-top:12px">{{ result.warning }}</div>{% endif %}
+          <div class="kpis" style="margin-top:16px">
+            <div class="glass stat"><div class="stat-label">Secret size</div><div class="stat-value">{{ '{:,}'.format(result.payload_bytes) }}<small>B</small></div></div>
+            <div class="glass stat"><div class="stat-label">Capacity used</div><div class="stat-value">{{ result.usage_pct }}<small>%</small></div></div>
+            <div class="glass stat"><div class="stat-label">Samples changed (±1)</div><div class="stat-value">{{ result.samples_changed_pct }}<small>%</small></div></div>
+            {% if extra.psnr %}
+            <div class="glass stat"><div class="stat-label">PSNR</div><div class="stat-value">{{ extra.psnr }}<small>dB</small></div></div>
+            <div class="glass stat"><div class="stat-label">SSIM</div><div class="stat-value">{{ extra.ssim }}</div></div>
+            <div class="glass stat"><div class="stat-label">RS detected rate</div><div class="stat-value">{{ '%.1f'|format(extra.rs*100) }}<small>%</small></div></div>
+            {% endif %}
+          </div>
+          {% if extra.cover_img %}
+          <h4 style="margin-top:18px">Visual check</h4>
+          <div class="figs">
+            <figure><img src="{{ extra.cover_img }}" alt="Cover"><figcaption>Cover</figcaption></figure>
+            <figure><img src="{{ extra.stego_img }}" alt="Stego"><figcaption>Stego (looks identical)</figcaption></figure>
+            <figure><img src="{{ extra.lsb_cover }}" alt="Cover LSB plane"><figcaption>Cover LSB plane</figcaption></figure>
+            <figure><img src="{{ extra.lsb_stego }}" alt="Stego LSB plane"><figcaption>Stego LSB plane</figcaption></figure>
+          </div>
+          {% endif %}
+          <p class="hint">Do not re-save the output as JPEG or send it through apps that recompress images (WhatsApp, Instagram). Share it as a file or document.</p>
+        {% else %}
+          <div class="panel-head"><h2>What happens</h2><span class="meta">4 steps</span></div>
+          <ol class="steps">
+            <li>Your secret is <b>compressed</b> and <b>encrypted</b> with AES-256-GCM. The key comes from your password through <b>scrypt</b> (memory-hard, salted).</li>
+            <li>A second key decides <b>where</b> each bit goes: a keyed pseudo-random permutation scatters bits across the whole file.</li>
+            <li>Each carrier value is nudged by <b>±1</b> only when needed (LSB matching), which defeats the chi-square and RS attacks that catch classic LSB tools.</li>
+            <li>Without the password the data is indistinguishable from noise, and a wrong password is caught by the GCM tag.</li>
+          </ol>
+        {% endif %}
+      </div>
+    </section>
+  {% endif %}
+
+  {% if tab == 'reveal' %}
+    <section class="grid-2">
+      <form class="glass panel" method="post" action="/reveal" enctype="multipart/form-data">
+        <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+        <div class="panel-head"><h2>Reveal a hidden secret</h2></div>
+        <label class="drop">
+          <input type="file" name="stego" required>
+          <b>Choose or drop a StegoVault file</b>
+          <span>PNG, WAV or MKV produced by the Hide tab</span>
+          <span class="fname"></span>
+        </label>
+        <label class="field" style="margin-top:14px"><span>Password</span>
+          <input type="password" name="password" placeholder="Password" required autocomplete="current-password">
+        </label>
+        <button class="btn primary block">Extract</button>
+        <p class="hint">Hidden files download automatically. Hidden text is shown on the right.</p>
+      </form>
+      <div class="glass panel">
+        {% if revealed is defined %}
+          <div class="panel-head"><h2>Decrypted message</h2><span class="badge hi">Verified</span></div>
+          <pre>{{ revealed }}</pre>
+        {% else %}
+          <div class="panel-head"><h2>Result</h2></div>
+          <div class="empty">Nothing extracted yet.</div>
+        {% endif %}
+      </div>
+    </section>
+  {% endif %}
+
+  {% if tab == 'analyze' %}
+    <section class="grid-side">
+      <div class="glass panel">
+        {% if analysis %}
+          <div class="panel-head"><h2>{{ name }}</h2><span class="meta">3 tests</span></div>
+          <div class="verdict {{ 'hi' if analysis.detected else 'lo' }}">
+            <div><div class="what">{{ analysis.verdict }}</div>
+            <div class="sub">{{ 'Statistical traces of embedded data were found.' if analysis.detected else 'No statistical sign of LSB embedding.' }}</div></div>
+          </div>
+          <div class="kpis" style="margin-top:16px">
+            <div class="glass stat"><div class="stat-label">RS estimated rate</div><div class="stat-value">{{ '%.1f'|format(analysis.rs.estimated_rate*100) }}<small>%</small></div></div>
+            <div class="glass stat"><div class="stat-label">Sample Pair Analysis</div><div class="stat-value">{{ '%.1f'|format(analysis.spa.estimated_rate*100) }}<small>%</small></div></div>
+            <div class="glass stat"><div class="stat-label">Chi-square p (start, ch. {{ analysis.chi_square.channel }})</div><div class="stat-value">{{ analysis.chi_square.head_probability }}</div></div>
+          </div>
+          <h4 style="margin-top:18px">Chi-square probability across the image</h4>
+          <div class="spark">{% for v in analysis.chi_square.curve %}<i style="height: {{ (v*100)|round }}%" title="{{ v }}"></i>{% endfor %}</div>
+          <p class="hint">Left is the start of the image. A sequential LSB tool shows tall bars on the left that drop off.</p>
+          <div class="figs" style="margin-top:14px">
+            <figure><img src="{{ img }}" alt="Image"><figcaption>Image</figcaption></figure>
+            <figure><img src="{{ lsb }}" alt="LSB plane"><figcaption>LSB plane (noise-like regions can mean a payload)</figcaption></figure>
+          </div>
+          <p class="hint">{{ analysis.note }}</p>
+        {% else %}
+          <div class="panel-head"><h2>Result</h2></div>
+          <div class="empty">Upload an image to analyse.</div>
+        {% endif %}
+      </div>
+      <form class="glass panel" method="post" action="/analyze" enctype="multipart/form-data">
+        <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+        <div class="panel-head"><h2>Analyse an image</h2></div>
+        <label class="drop">
+          <input type="file" name="image" accept="image/*" required>
+          <b>Choose or drop an image</b>
+          <span class="fname"></span>
+        </label>
+        <button class="btn primary block" style="margin-top:14px">Analyse</button>
+        <ul class="list" style="margin-top:16px">
+          <li><b>Chi-square attack</b><br>Westfeld and Pfitzmann</li>
+          <li><b>RS analysis</b><br>Fridrich et al.</li>
+          <li><b>Sample Pair Analysis</b><br>Dumitrescu et al.</li>
+        </ul>
+        <p class="hint">These reliably catch classic sequential LSB tools, including the original v1 of this project.</p>
+      </form>
+    </section>
+  {% endif %}
+
+  {% if tab == 'about' %}
+    <section class="glass panel">
+      <div class="panel-head"><h2>Original tool vs StegoVault</h2></div>
+      <div class="table-wrap">
+      <table>
+        <tr><th></th><th>Original (code DP.py)</th><th>StegoVault</th></tr>
+        <tr><td><b>Encryption key</b></td><td>SHA-256(password), unsalted, fast to brute-force</td><td>scrypt (N=2<sup>15</sup>, r=8) with a random salt, then AES-256-GCM</td></tr>
+        <tr><td><b>Where bits go</b></td><td>Red channel, pixel (0,0) onwards, in order</td><td>Keyed Feistel permutation over all RGB samples</td></tr>
+        <tr><td><b>Embedding</b></td><td>LSB replacement (detectable)</td><td>±1 LSB matching</td></tr>
+        <tr><td><b>Steganalysis (RS / SPA)</b></td><td>Detected: 7.4% to 24% estimated rate</td><td>Same level as a clean cover (about 0 to 3%)</td></tr>
+        <tr><td><b>Secrets</b></td><td>Short text, NUL-terminated</td><td>Any file or text, compressed, length-prefixed</td></tr>
+        <tr><td><b>Video</b></td><td>XVID (lossy) destroys the data and never decodes</td><td>Lossless FFV1 / HuffYUV</td></tr>
+        <tr><td><b>Image modes</b></td><td>Crashes on RGBA / greyscale</td><td>RGB, RGBA (alpha untouched), L, P</td></tr>
+        <tr><td><b>Speed (12 MP)</b></td><td>Python loops, minutes</td><td>NumPy, under 1 s</td></tr>
+        <tr><td><b>Login</b></td><td>Plaintext passwords in auth.db</td><td>Removed: the password <i>is</i> the key, and nothing is stored</td></tr>
+      </table>
+      </div>
+    </section>
+    <section class="glass panel">
+      <div class="panel-head"><h2>Limits</h2></div>
+      <p style="margin:0">Any lossy re-encoding (JPEG, MP3, a social media upload) destroys LSB data. Surviving heavy recompression would need DCT-domain methods such as J-UNIWARD, or error-correcting codes. Modern ML steganalysis (SRNet) can still detect ±1 embedding at high payloads, so keep capacity use below about 10% for the best stealth.</p>
+    </section>
+  {% endif %}
+  </main>
+
+  <footer class="footer">
+    <span><b>StegoVault</b> · all processing happens on this computer</span>
+    <span>Nothing is uploaded or stored</span>
+  </footer>
+</div>
+</body>
+</html>

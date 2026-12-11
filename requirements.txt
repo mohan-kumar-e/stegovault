@@ -1,0 +1,8 @@
+cryptography>=42.0
+numpy>=1.26
+Pillow>=10.0
+scipy>=1.11
+Flask>=3.0
+opencv-python-headless>=4.8     # video carrier (optional)
+pytest>=8.0            # tests only
+# PyQt5>=5.15          # optional desktop GUI:  pip install PyQt5
