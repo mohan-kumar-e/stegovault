@@ -97,6 +97,16 @@ python -m pytest -q                                                          :: 
   Adaptive schemes (HUGO, S-UNIWARD) that embed in textured regions are the next step.
 - The video mode re-encodes to lossless FFV1 (large files) and does not keep the audio track.
 
+## Agent skill: StegoScan
+`agent-skill/` packages the steganalysis side of this project as a SKILL.md skill for AI agents. It finds hidden data in
+images: appended files, embedded archives, PNG text chunks and comments, edited PNG dimensions (real size recovered from
+the checksum), flag strings, LSB messages, and the chi-square / RS / SPA statistics from `analysis.py`, rewritten without SciPy.
+Offline and read-only; needs only numpy and Pillow.
+
+```bat
+python agent-skill\scripts\scan_image.py agent-skill\examples --format text
+```
+
 ## Project layout
 ```
 stegovault/
@@ -109,4 +119,5 @@ stegovault/
 samples/        CC0 cover images + test tone
 tests/          pytest suite
 legacy/         original code DP.py
+agent-skill/    StegoScan: offline hidden-data finder packaged as an agent skill
 ```
