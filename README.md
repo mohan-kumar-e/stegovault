@@ -102,6 +102,7 @@ python -m pytest -q                                                          :: 
 images: appended files, embedded archives, PNG text chunks and comments, edited PNG dimensions (real size recovered from
 the checksum), flag strings, LSB messages, and the chi-square / RS / SPA statistics from `analysis.py`, rewritten without SciPy.
 Offline and read-only; needs only numpy and Pillow.
+Listed on Agensi: [https://www.agensi.io/skills/stegoscan-hidden-data-finder-for-images](https://www.agensi.io/skills/stegoscan-hidden-data-finder-for-images)
 
 ```bat
 python agent-skill\scripts\scan_image.py agent-skill\examples --format text
